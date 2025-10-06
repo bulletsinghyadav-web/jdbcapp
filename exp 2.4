@@ -1,0 +1,336 @@
+import java.sql.*;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * A combined Java application demonstrating:
+ * Part A: Fetching from Employee table,
+ * Part B: CRUD for Product table (menu-driven),
+ * Part C: Student management using MVC pattern.
+ */
+public class JDBCApp {
+
+    // JDBC connection parameters — change as needed
+    private static final String JDBC_URL = "jdbc:mysql://localhost:3306/schooldb";
+    private static final String JDBC_USER = "root";
+    private static final String JDBC_PASSWORD = "password";
+
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+
+        while (true) {
+            System.out.println("\n=== JDBC & MVC Demo Application ===");
+            System.out.println("1. Part A: Display all Employees");
+            System.out.println("2. Part B: Product CRUD Operations");
+            System.out.println("3. Part C: Student Management (MVC)");
+            System.out.println("0. Exit");
+            System.out.print("Choose: ");
+            int choice = Integer.parseInt(scanner.nextLine());
+
+            try (Connection conn = DriverManager.getConnection(JDBC_URL, JDBC_USER, JDBC_PASSWORD)) {
+                switch (choice) {
+                    case 1:
+                        partA_DisplayEmployees(conn);
+                        break;
+                    case 2:
+                        partB_ProductCRUD(conn, scanner);
+                        break;
+                    case 3:
+                        partC_StudentMVC(conn, scanner);
+                        break;
+                    case 0:
+                        System.out.println("Exiting...");
+                        return;
+                    default:
+                        System.out.println("Invalid choice. Try again.");
+                }
+            } catch (SQLException e) {
+                System.err.println("Database error: " + e.getMessage());
+                e.printStackTrace();
+            }
+        }
+    }
+
+    // ========== Part A ==========
+
+    private static void partA_DisplayEmployees(Connection conn) {
+        String sql = "SELECT EmpID, Name, Salary FROM Employee";
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            System.out.println("\nEmployees:");
+            while (rs.next()) {
+                int id = rs.getInt("EmpID");
+                String name = rs.getString("Name");
+                double salary = rs.getDouble("Salary");
+                System.out.printf("ID: %d, Name: %s, Salary: %.2f%n", id, name, salary);
+            }
+        } catch (SQLException e) {
+            System.err.println("Error reading employees: " + e.getMessage());
+        }
+    }
+
+    // ========== Part B ==========
+
+    private static void partB_ProductCRUD(Connection conn, Scanner scanner) {
+        while (true) {
+            System.out.println("\n--- Product CRUD Menu ---");
+            System.out.println("1. Create product");
+            System.out.println("2. Read all products");
+            System.out.println("3. Update product");
+            System.out.println("4. Delete product");
+            System.out.println("0. Back to main menu");
+            System.out.print("Choice: ");
+            int choice = Integer.parseInt(scanner.nextLine());
+
+            try {
+                conn.setAutoCommit(false);
+
+                switch (choice) {
+                    case 1:
+                        createProduct(conn, scanner);
+                        break;
+                    case 2:
+                        readProducts(conn);
+                        break;
+                    case 3:
+                        updateProduct(conn, scanner);
+                        break;
+                    case 4:
+                        deleteProduct(conn, scanner);
+                        break;
+                    case 0:
+                        conn.commit();
+                        return;
+                    default:
+                        System.out.println("Invalid option.");
+                }
+
+                conn.commit();
+            } catch (SQLException e) {
+                System.err.println("Error in transaction: " + e.getMessage());
+                try {
+                    conn.rollback();
+                    System.out.println("Rolled back.");
+                } catch (SQLException ex) {
+                    System.err.println("Rollback failed: " + ex.getMessage());
+                }
+            } finally {
+                try {
+                    conn.setAutoCommit(true);
+                } catch (SQLException e) {
+                    System.err.println("Could not reset autoCommit: " + e.getMessage());
+                }
+            }
+        }
+    }
+
+    private static void createProduct(Connection conn, Scanner scanner) throws SQLException {
+        System.out.print("Enter product name: ");
+        String name = scanner.nextLine();
+        System.out.print("Enter price: ");
+        double price = Double.parseDouble(scanner.nextLine());
+        System.out.print("Enter quantity: ");
+        int qty = Integer.parseInt(scanner.nextLine());
+
+        String sql = "INSERT INTO Product(ProductName, Price, Quantity) VALUES (?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            ps.setDouble(2, price);
+            ps.setInt(3, qty);
+            int rows = ps.executeUpdate();
+            System.out.println(rows + " product inserted.");
+        }
+    }
+
+    private static void readProducts(Connection conn) throws SQLException {
+        String sql = "SELECT ProductID, ProductName, Price, Quantity FROM Product";
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            System.out.println("\nProducts:");
+            while (rs.next()) {
+                int id = rs.getInt("ProductID");
+                String name = rs.getString("ProductName");
+                double price = rs.getDouble("Price");
+                int qty = rs.getInt("Quantity");
+                System.out.printf("ID: %d, Name: %s, Price: %.2f, Qty: %d%n",
+                                  id, name, price, qty);
+            }
+        }
+    }
+
+    private static void updateProduct(Connection conn, Scanner scanner) throws SQLException {
+        System.out.print("Enter ProductID to update: ");
+        int id = Integer.parseInt(scanner.nextLine());
+        System.out.print("Enter new name: ");
+        String name = scanner.nextLine();
+        System.out.print("Enter new price: ");
+        double price = Double.parseDouble(scanner.nextLine());
+        System.out.print("Enter new quantity: ");
+        int qty = Integer.parseInt(scanner.nextLine());
+
+        String sql = "UPDATE Product SET ProductName = ?, Price = ?, Quantity = ? WHERE ProductID = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            ps.setDouble(2, price);
+            ps.setInt(3, qty);
+            ps.setInt(4, id);
+            int rows = ps.executeUpdate();
+            System.out.println(rows + " product(s) updated.");
+        }
+    }
+
+    private static void deleteProduct(Connection conn, Scanner scanner) throws SQLException {
+        System.out.print("Enter ProductID to delete: ");
+        int id = Integer.parseInt(scanner.nextLine());
+
+        String sql = "DELETE FROM Product WHERE ProductID = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            int rows = ps.executeUpdate();
+            System.out.println(rows + " product(s) deleted.");
+        }
+    }
+
+    // ========== Part C: MVC for Students ==========
+
+    private static void partC_StudentMVC(Connection conn, Scanner scanner) {
+        StudentController controller = new StudentController(conn);
+
+        while (true) {
+            System.out.println("\n--- Student Management Menu ---");
+            System.out.println("1. Add Student");
+            System.out.println("2. View All Students");
+            System.out.println("3. Update Student");
+            System.out.println("4. Delete Student");
+            System.out.println("0. Back to main menu");
+            System.out.print("Choice: ");
+            int choice = Integer.parseInt(scanner.nextLine());
+
+            try {
+                switch (choice) {
+                    case 1:
+                        System.out.print("Name: ");
+                        String name = scanner.nextLine();
+                        System.out.print("Department: ");
+                        String dept = scanner.nextLine();
+                        System.out.print("Marks: ");
+                        int marks = Integer.parseInt(scanner.nextLine());
+                        controller.addStudent(new StudentModel(0, name, dept, marks));
+                        break;
+                    case 2:
+                        List<StudentModel> list = controller.getAllStudents();
+                        System.out.println("\nStudents:");
+                        list.forEach(s -> System.out.printf("ID: %d, Name: %s, Dept: %s, Marks: %d%n",
+                                s.getStudentID(), s.getName(), s.getDepartment(), s.getMarks()));
+                        break;
+                    case 3:
+                        System.out.print("Enter StudentID to update: ");
+                        int sid = Integer.parseInt(scanner.nextLine());
+                        System.out.print("New Name: ");
+                        String newName = scanner.nextLine();
+                        System.out.print("New Department: ");
+                        String newDept = scanner.nextLine();
+                        System.out.print("New Marks: ");
+                        int newMarks = Integer.parseInt(scanner.nextLine());
+                        controller.updateStudent(new StudentModel(sid, newName, newDept, newMarks));
+                        break;
+                    case 4:
+                        System.out.print("Enter StudentID to delete: ");
+                        int delId = Integer.parseInt(scanner.nextLine());
+                        controller.deleteStudent(delId);
+                        break;
+                    case 0:
+                        return;
+                    default:
+                        System.out.println("Invalid option.");
+                }
+            } catch (Exception e) {
+                System.err.println("Controller error: " + e.getMessage());
+                e.printStackTrace();
+            }
+        }
+    }
+
+    // ======= Model class for Student =======
+    static class StudentModel {
+        private int studentID;
+        private String name;
+        private String department;
+        private int marks;
+
+        public StudentModel(int studentID, String name, String department, int marks) {
+            this.studentID = studentID;
+            this.name = name;
+            this.department = department;
+            this.marks = marks;
+        }
+        public int getStudentID() { return studentID; }
+        public String getName() { return name; }
+        public String getDepartment() { return department; }
+        public int getMarks() { return marks; }
+
+        public void setStudentID(int studentID) { this.studentID = studentID; }
+        public void setName(String name) { this.name = name; }
+        public void setDepartment(String department) { this.department = department; }
+        public void setMarks(int marks) { this.marks = marks; }
+    }
+
+    // ======= Controller class for Student CRUD =======
+    static class StudentController {
+        private Connection conn;
+
+        public StudentController(Connection conn) {
+            this.conn = conn;
+        }
+
+        public void addStudent(StudentModel s) throws SQLException {
+            String sql = "INSERT INTO Student(Name, Department, Marks) VALUES (?, ?, ?)";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, s.getName());
+                ps.setString(2, s.getDepartment());
+                ps.setInt(3, s.getMarks());
+                int rows = ps.executeUpdate();
+                System.out.println(rows + " student added.");
+            }
+        }
+
+        public List<StudentModel> getAllStudents() throws SQLException {
+            String sql = "SELECT StudentID, Name, Department, Marks FROM Student";
+            try (Statement stmt = conn.createStatement();
+                 ResultSet rs = stmt.executeQuery(sql)) {
+                List<StudentModel> list = new ArrayList<>();
+                while (rs.next()) {
+                    StudentModel s = new StudentModel(
+                        rs.getInt("StudentID"),
+                        rs.getString("Name"),
+                        rs.getString("Department"),
+                        rs.getInt("Marks")
+                    );
+                    list.add(s);
+                }
+                return list;
+            }
+        }
+
+        public void updateStudent(StudentModel s) throws SQLException {
+            String sql = "UPDATE Student SET Name = ?, Department = ?, Marks = ? WHERE StudentID = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, s.getName());
+                ps.setString(2, s.getDepartment());
+                ps.setInt(3, s.getMarks());
+                ps.setInt(4, s.getStudentID());
+                int rows = ps.executeUpdate();
+                System.out.println(rows + " student(s) updated.");
+            }
+        }
+
+        public void deleteStudent(int studentID) throws SQLException {
+            String sql = "DELETE FROM Student WHERE StudentID = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, studentID);
+                int rows = ps.executeUpdate();
+                System.out.println(rows + " student(s) deleted.");
+            }
+        }
+    }
+}
